@@ -172,4 +172,4 @@ STM32CubeF1 v1.8.6 with pinned CMSIS/device and HAL driver revisions.
 This verifies compilation with actual vendor headers, not a bootable
 firmware link, execution timing, electrical compatibility, or hardware
 behavior. No target port or timing guarantee is certified by this
-document; validate on the actual application and sensor.
+document; validate on the actual application and sensor. The limited USART1 bench run is recorded in [stage-67 hardware validation](TESTING.md#hardware-validation-record--2026-11-28-stage-67); production timing and fault recovery are not yet qualified.

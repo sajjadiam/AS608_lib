@@ -15,8 +15,7 @@ modules, with C++11-compatible public declarations.
   exact-length callback-based image streams.
 
 **Validation status:** host tests, GCC/Clang Debug and Release, Clang
-ASan/UBSan and GCC static analysis have passed. The current cooperative
-core has not been validated on the target hardware. Historical evidence
+ASan/UBSan and GCC static analysis have passed. The current cooperative core has passed a limited manual STM32F103C8T6/AS608 bench session (stage 67.12): enrollment via primitive commands, search, index, store/load and 768-byte UpChar. DownChar drain passed; byte-exact readback, explicit power-cycle persistence and fault recovery remain open. See the [hardware validation record](docs/TESTING.md#hardware-validation-record--2026-11-28-stage-67). Historical evidence
 from the former driver: two AS608_QCCF modules on STM32F103C8T6, USART1/2,
 57,600 baud, 8N2, successfully transferred a 768-byte template and
 recognized the same finger. This is not evidence of universal firmware
@@ -73,8 +72,7 @@ For STM32CubeIDE, Keil or another non-CMake build, compile
 `src/as608.c`, `src/as608_transaction.c`, and `src/as608_packet.c`.
 Add `src/` to the include path, select C11 or later, and include
 `as608.h` from the application. Do not compile the host test files
-into firmware. A working platform adapter must be supplied by the
-application; no STM32 HAL IT/DMA adapter is included yet.
+into firmware. A working platform adapter must be supplied by the application. A single-instance LL/CMSIS [STM32F103 reference test port](examples/stm32f103/as608_port_stm32f103.c) is included; it is not a production HAL IT/DMA adapter.
 
 ## Quick start
 
@@ -220,8 +218,7 @@ already have occurred.
 - **Image streaming:** the application supplies the verified packed byte
   count and pixel format. The driver does not decode images or allocate
   an image-sized buffer.
-- **Free-slot discovery:** target bitmap bit order is inferred, not
-  verified; a returned free PageID is not reserved.
+- **Free-slot discovery:** PageID 0 to bit 0 was confirmed on the bench module; other bit positions and firmware remain to be verified. A returned free PageID is not reserved.
 - **BurnCode:** experimental and destructive; do not use without a
   verified vendor procedure, compatible image and recovery plan.
 - Passwords and fingerprint data travel in plaintext and may remain in
@@ -295,8 +292,7 @@ These checks are not proof of absence of UB or target timing faults.
 The reference ARM build and memory baseline have passed: 7241 bytes
 of allocated Flash sections, no writable static core sections and 712
 bytes per context (GCC 13.2.1, Cortex-M3, -Os). See the target audit
-for scope and evidence. Final firmware memory fit, stack, platform
-adapters and current-core hardware tests remain outstanding. See [validation checklist](FEATURES.md#remaining-validation).
+for scope and evidence. Production firmware memory fit, measured stack, timing, production adapters and remaining hardware tests are outstanding. See [validation checklist](FEATURES.md#remaining-validation).
 
 ## Migration from the former driver
 

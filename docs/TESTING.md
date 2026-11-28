@@ -249,6 +249,110 @@ Use a dedicated test database, not production biometric records.
 Destructive maintenance is not required to establish ordinary driver
 correctness. Do not claim BurnCode hardware support based on mocks.
 
+## Hardware validation record — 2026-11-28 (stage 67)
+
+Manual bench validation of the current cooperative core is paused by
+the maintainer after stage 67.12. This record is based on operator-reported
+Keil debugger observations, not an independently captured trace or an
+automated hardware test. No biometric payload is retained.
+
+### Test configuration
+
+- Repository baseline at time of reporting:
+  [0ccbdc6](https://github.com/sajjadiam/AS608_lib/commit/0ccbdc6810ebeb76fc19cb3ffcda27f7f932013a).
+  Exact locally flashed source hash and application harness are not archived.
+- STM32F103C8T6 Blue Pill, Keil µVision, local C application, -O1
+  reported during bring-up; one AS608 module. Exact module firmware
+  revision not recorded.
+- USART1 PA9/PA10, 57600 baud, 8N2, APB2 72 MHz; USART2 configured
+  but not exercised. LL/CMSIS interrupt-driven reference port with
+  HAL initialization/timebase, RX/TX rings 512/128 bytes (511/127 usable).
+- Whole-job timeout 2000 ms; application capture polling 50 ms.
+  Sensor-reported capacity 300, security level 3, packet-size code 2
+  (128-byte payload), baud multiplier 6.
+- Initial database contained one template. A new test template was
+  stored at PageID 0; final reported count 2. Existing record retained.
+  No raw template, image, password or complete memory dump is recorded.
+
+### Executed tests
+
+PASS means the observed path met its acceptance condition in this
+bench session; it does not establish exhaustive behavior. PARTIAL means
+only some acceptance conditions were observed. A dash in the score
+column is not an error. Scores are raw sensor values, not probabilities.
+
+| Stage | Operation | Result | Evidence / scope |
+| --- | --- | --- | --- |
+| 67.1 | Init, process, get_result; VfyPwd, ReadSysPara, TemplateNum | PASS | Successful ACKs; count 1, capacity 300, packet-size code 2; port errors 0. |
+| 67.2–3 | GetImage, GenChar (buffer 1) | PASS | 98 capture attempts including 97 NO_FINGER responses; eventual capture and feature extraction succeeded. |
+| 67.4 | Search, negative path | PASS | ACK 0x09; match PageID/score sentinel unchanged; no port error. |
+| 67.5 | Composite Find Free Slot | PASS | found=true, PageID 0 for observed database; no reservation. Full database and other capacities not target-tested. |
+| 67.6 | ReadIndexTable, pages 0 and 1 | PASS | Page 0 byte 0 = 0x02, remaining bytes zero; page 1 all zero reported. Raw payload length 0x21; wire length 0x23; checksum 0x002C verified. |
+| 67.7 | Finger removal, second capture, GenChar (buffer 2), Match | PASS | Removal ACK 0x02; second capture/GenChar ACK 0x00; Match score 0x0053 (83), ACK 0x00. |
+| 67.8 | RegModel; recount | PASS | ACK 0x00; count before/after model creation 1. |
+| 67.9 | StoreChar and metadata verification | PASS | Test harness reached TEST_COMPLETED after count increment and expected bitmap checks; byte 0 changed 0x02 to 0x03. PageID 0 maps to bit 0 on this module; other mappings not exhaustively verified. |
+| 67.10 | Positive Search with a new acquisition | PASS | PageID 0, score 0x0105 (261), count 2, failed=0, port errors=0. |
+| 67.10 | Persistence across actual sensor power removal | PARTIAL | Stored template found in a later run; complete sensor power removal/reapplication was requested but not explicitly confirmed by operator. |
+| 67.11 | LoadChar (PageID 0, buffer 2), UpChar | PASS | TEST_COMPLETED, result_valid=1, capacity and committed length both 0x300 (768 bytes), port errors 0. Actual number of DATA packets was not measured. |
+| 67.12 | DownChar (768 bytes, buffer 1), physical TX drain | PARTIAL | Host OK and readiness ACK 0x00; RX head=tail=0x01B8, TX head=tail=0x001F; port errors 0. No unread trailing bytes at observation. Exact post-completion dwell and byte-exact acceptance not confirmed. |
+
+The observed 768-byte template length confirms this module's current
+UpChar profile. The 512-byte template profile, alternative packet sizes
+and cross-firmware transfer remain unverified on target. Standalone
+DownChar evidence supports the implemented no-final-ACK profile for
+this run only; it does not prove acceptance, absence of a later ACK,
+or safety of composite writes on other firmware.
+
+### Bring-up findings
+
+- USART1 initially stalled because IRQ dispatch was incorrect. Routing
+  the selected USART IRQ exclusively to the reference port handler,
+  rather than also calling HAL UART dispatch, resolved the observed issue.
+- A test-harness memset in the common job-admission branch overwrote
+  the valid index bitmap with 0xA5 at every subsequent job. A data
+  watchpoint located the write. Moving initialization into the relevant
+  per-command branch fixed the issue. Store guard prevented writing
+  when the evidence was inconsistent. No core correction was needed.
+- An earlier apparent Load/UpChar success had zero output capacity and
+  length. Independent Load/UpChar testing from known PageID 0, with a
+  mandatory length check, subsequently passed. Zero-initialized status
+  values alone are not proof that a command executed.
+
+### Deferred hardware tests
+
+These are deferred, not failed; host coverage remains separate. Resume
+only when required by the application or release acceptance criteria.
+
+| Priority / proposed stage | Remaining test | Acceptance evidence |
+| --- | --- | --- |
+| 67.13 | Byte-exact DownChar round-trip | Use a different known initial destination or establish fresh sensor state; re-upload buffer 1 and compare all 768 bytes with original, verify length, ACKs and RX/TX state. |
+| 67.14 | Composite two-scan enrollment and range identification | Exercise as608_enroll_two_scan_start and as608_identify_range_start themselves; verify explicit free destination, count/bitmap, fresh identification and deadline behavior. |
+| 67.15 | Delete test template | Authorized test slot only; verify ACK, count decrement, bitmap clear and negative search; preserve existing records. |
+| 67.16 | Timeout, disconnect, abort and recovery | Observe failure/quarantine, reject new work until physical recovery, then confirm reset, authenticate and complete a known command. Include late ACK, UART errors and overflow as needed. |
+| As needed | Explicit sensor power-cycle persistence | Remove sensor power, restore, authenticate and identify the known slot with fresh capture. |
+| As needed | Composite read/write template | Test actual APIs independently; confirm download acceptance and trailing-ACK profile before any authorized flash write. |
+| As needed | Alternative sizes and capacity cases | 512-byte templates, packet-size variants, full/empty database, other bitmap positions and pages. |
+| As needed | Remaining command profiles | Sensor-managed Enroll/Identify, HighSpeedSearch, feature and image transfers, binary image, information/device descriptors, random code, configuration, password/address, notepad, port control and GPIO. |
+| As needed | System-level verification | Independent simultaneous USART sessions, timing/latency, target stack high-water, sustained load, fault injection and production-port integration. |
+| Restricted | Empty database and BurnCode | Only on an authorized isolated disposable database or module, with matching vendor procedure and recovery plan. BurnCode remains experimental and disabled unless explicitly authorized. |
+
+### Public API hardware coverage (46 APIs)
+
+All names below use the as608_ prefix. Host tests cover all 46 APIs
+independently of the following bench status.
+
+| Status | Count | API suffixes |
+| --- | ---: | --- |
+| PASS (observed path) | 16 | init, process, get_result, verify_password_start, read_parameters_start, get_template_count_start, read_index_table_start, capture_image_start, generate_character_start, match_buffers_start, create_model_start, search_start, store_template_start, load_template_start, upload_template_start, find_free_slot_start |
+| PARTIAL | 1 | download_template_start |
+| DEFERRED | 29 | abort, confirm_reset, read_information_page_start, read_template_start, write_template_start, delete_templates_start, empty_database_start, enroll_start, identify_start, high_speed_search_start, upload_feature_start, download_feature_start, upload_image_start, download_image_start, generate_binary_image_start, set_baud_rate_start, set_security_level_start, set_packet_size_start, control_other_port_start, read_device_info_start, set_password_start, get_random_code_start, set_device_address_start, write_notepad_start, read_notepad_start, write_user_gpio_start, burn_code_start, enroll_two_scan_start, identify_range_start |
+
+Manual sequencing of primitive commands is not a test of the corresponding
+composite API. Normal-path validation does not certify hardware fault
+recovery, production timing, biometric accuracy or universal compatibility.
+The current checkpoint is sufficient to pause bench work, not a
+qualification of all 46 APIs.
+
 ## Evidence record template
 
 For each target test record: source commit, module/firmware identification,

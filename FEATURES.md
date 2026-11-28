@@ -22,7 +22,7 @@ All 46 APIs are declared, defined and covered by host tests. One opcode
 can expose multiple APIs (e.g. UpChar, DownChar, WriteReg and ReadINFpage).
 Host composite jobs introduce no additional wire opcodes. "Implemented"
 means the stated host protocol profile is present and exercised by tests;
-target support remains unverified for the current cooperative core.
+target support is partially verified on one module with the current cooperative core. See the [stage-67 hardware record](docs/TESTING.md#hardware-validation-record--2026-11-28-stage-67) for the per-API matrix and limitations.
 
 ## Lifecycle API
 
@@ -95,11 +95,11 @@ sensor-side rollback or database reservation is provided.
 | Wire payload storage | Up to 256 bytes per frame | Codec's theoretical length bound is not sensor support. |
 | Outbound template/feature chunks | 32/64/128/256 bytes | Read actual packet-size code before download. |
 | DownImage fragments | 64/128/256 bytes | Exact total must be divisible by actual chunk size. |
-| Template size | 512 or 768 bytes | 512 documented; 768 historical observation. Format compatibility not guaranteed. |
+| Template size | 512 or 768 bytes | 512 documented; 768 confirmed by current-core UpChar on one module. Format compatibility not guaranteed. |
 | Ordinary feature size | 256 bytes | Target profile not verified. |
 | Information page | 512 bytes | Full transfer verified by host codec and length checks. |
 | Device descriptors | 4 × 8 raw bytes | Offsets 28, 36, 44, 52; last inferred. Not NUL-terminated or unique serial numbers. |
-| Index bitmap | 32 bytes/page; page 0–3 | 256 slots per page; target support and bit ordering unverified. |
+| Index bitmap | 32 bytes/page; page 0–3 | 256 slots per page; pages 0/1 read on bench, PageID 0 to bit 0 confirmed; remaining mappings/variants unverified. |
 | Free-slot lookup capacity | 1–1024 | Capacity outside range is a protocol error, not "full". |
 | Notepad | 16 pages × 32 bytes | Manual prose conflicts; verify capacity and persistence. |
 | Baud rate | 9600–115200 in steps of 9600 | WriteReg register 4; verify target rate and ACK timing. |
@@ -224,15 +224,18 @@ run does not establish target compatibility, timing or memory bounds.
 - [x] [Reference GCC stack frames and known direct-call paths](https://github.com/sajjadiam/AS608_lib/actions/runs/46124254928) measured (408-byte largest known internal path).
 - [ ] Validate final firmware stack, memory fit and service latency.
 - [ ] Confirm stage-64 C11 portability correction and boundary regression CI; see [safety review](docs/TESTING.md#c11-safety-review).
-- [ ] STM32F103 UART IT/DMA adapter: owned TX queue, RX ring, error propagation and synchronization.
-- [ ] Non-blocking physical recovery and current-core target integration.
-- [ ] Verify no-final-ACK DownChar/DownImage profile before transfers or composite writes.
-- [ ] Verify firmware command availability, descriptor offsets, index ordering, capacity, feature/image sizes and formats.
-- [ ] Verify enrollment, identification, templates and independent USART1/USART2 sessions under load.
+- [x] STM32F103 single-instance LL/CMSIS interrupt reference port: normal USART1 path exercised on target.
+- [x] Current-core primitive enrollment, positive/negative search, index/store/load and 768-byte UpChar on one module.
+- [ ] DownChar byte-exact readback; drain and empty RX/TX queues observed, final-ACK timing/acceptance not fully established. Verify DownImage separately and before composite writes.
+- [ ] Explicit power-cycle persistence, composite enrollment/identification, authorized deletion and physical recovery.
+- [ ] Verify remaining firmware commands, descriptor offsets, full bitmap ordering/capacity cases, feature/image sizes and formats.
+- [ ] Production adapter and independent USART1/USART2 sessions under load.
 - [ ] Verify register/password/address/notepad writes, readback and persistence on target.
 - [ ] Hardware fault injection: late ACK, timeout, UART/DMA failure, queue overflow and recovery.
 - [ ] Characterize target concurrency and timing; extend reactive-sensor mocks and fuzz tests.
 - [ ] Record a firmware-specific compatibility matrix; validate or leave experimental features disabled.
+
+Manual target validation is paused at stage 67.12 by maintainer decision. See the [executed and deferred hardware tests](docs/TESTING.md#hardware-validation-record--2026-11-28-stage-67). Unchecked hardware items are not claims of failure.
 
 ## Optional extensions (not implemented)
 
